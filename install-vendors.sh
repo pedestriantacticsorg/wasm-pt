@@ -265,8 +265,8 @@ fi
 if [ ! -d "$VENDOR_DIR/include/exif" ]; then
   echo "🔍 EXIF library not found. Installing..."
 
-  git clone https://github.com/j33s3/libExif-pt && \
-    cd libExif-pt && \
+  git clone https://github.com/pedestriantacticsorg/libExif && \
+    cd libExif && \
     mkdir build && cd build && \
     emcmake cmake .. \
       -DCMAKE_BUILD_TYPE=Release \
@@ -286,8 +286,8 @@ if [ ! -d "$VENDOR_DIR/include/exif" ]; then
     
     # back to working dir and remove left over files
     cd ..
-    rm -rf libExif-pt
-    ls -lh libExif-pt && echo "❌ EXIF cleanup failed" || echo "✅ EXIF cleanup Success"
+    rm -rf libExif
+    ls -lh libExif && echo "❌ EXIF cleanup failed" || echo "✅ EXIF cleanup Success"
 
 else
   echo "✅ EXIF library already exists. Skipping install."
