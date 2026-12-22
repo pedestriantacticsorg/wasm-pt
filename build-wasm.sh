@@ -13,7 +13,7 @@ echo "Vendor Dir: $VENDOR_DIR"
 
 
 # Load emscripten environment
-if [ -f "$CONTAINER_ROOT/emsdk/emsdk_env.sh"]; then
+if [ -f "$CONTAINER_ROOT/emsdk/emsdk_env.sh" ]; then
     echo "Loading emsdk environment from repo"
     source "$CONTAINER_ROOT/emsdk/emsdk_env.sh"
 elif [ -n "$EMSDK" ] && [ -f "$EMSDK/emsdk_env.sh" ]; then
@@ -39,7 +39,7 @@ emcc image_processor.c \
 -I "$VENDOR_DIR/deps/include/aom" \
 -I "$VENDOR_DIR/deps/include/exif" \
 -L "$VENDOR_DIR/deps/lib" -ljpeg -lavif -laom -lyuv -lexifparser \
--s MODULARIZE=1 -s EXPORT_ES6=1 -s ENVIRONMENT=web -s \
+-s MODULARIZE=1 -s EXPORT_ES6=1 -s ENVIRONMENT=web \
 -s EXPORTED_FUNCTIONS="['_process_image', '_is_jpeg', '_is_valid_avif_or_heic', '_find_exif_jpeg','_convert_jpeg_to_avif', '_malloc', '_free']" \
 -s EXPORTED_RUNTIME_METHODS="['ccall', 'cwrap', 'HEAPU8', 'UTF8ToString', 'HEAPU32', 'getValue']" \
 -s ALLOW_MEMORY_GROWTH=1 \

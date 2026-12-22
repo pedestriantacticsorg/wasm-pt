@@ -171,124 +171,138 @@ fi
 # echo "All vendor installs complete."
 
 
+# -------------------------
+# Pinned versions
+# -------------------------
+LIBJPEG_TURBO_VERSION="3.2.2"
+# libavif, aom and libyuv are a matched set: these are the aom and libyuv
+# versions in libavif's own ext/aom.cmd and ext/libyuv.cmd. Update them together.
+LIBAVIF_VERSION="v1.3.0"
+AOM_VERSION="v3.12.1"
+LIBYUV_COMMIT="4db2af62d"
+
+JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
+
+# Build in a temp dir that is always removed, even when a build fails
+WORK_DIR="$(mktemp -d)"
+trap 'rm -rf "$WORK_DIR"' EXIT
+
+# Note: commands below are deliberately not chained with &&. `set -e` ignores
+# failures in the middle of an && chain, which would hide a broken build.
+
+# ** JPEG
 if [ ! -d "$VENDOR_DIR/include/jpeg" ]; then
   echo "🔍 JPEG library not found. Installing..."
 
-# ** JPEG
-    git clone https://github.com/libjpeg-turbo/libjpeg-turbo.git && \
-        cd libjpeg-turbo && \
-            mkdir build && cd build && \
-            emcmake cmake .. \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-            -DENABLE_SHARED=OFF \
-            -DWITH_SIMD=OFF && \
-            emmake make -j$(nproc) jpeg-static
-        cd .. && \
-            mkdir -p "$VENDOR_DIR/lib" "$VENDOR_DIR/include/jpeg" && \
-            cp ./build/libjpeg.a "$VENDOR_DIR/lib" && \
-            cp ./build/jconfig.h "$VENDOR_DIR/include/jpeg" && \
-            cp ./src/jpeglib.h ./src/jmorecfg.h ./src/jerror.h "$VENDOR_DIR/include/jpeg"
-      
-      # For breaking docker caching
-      touch "$VENDOR_ROOT/.timestamp"
+  cd "$WORK_DIR"
+  git clone -b "$LIBJPEG_TURBO_VERSION" --depth 1 https://github.com/libjpeg-turbo/libjpeg-turbo.git
+  mkdir libjpeg-turbo/build
+  cd libjpeg-turbo/build
+  emcmake cmake .. \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DENABLE_SHARED=OFF \
+    -DWITH_SIMD=OFF
+  emmake make -j"$JOBS" jpeg-static
 
-    ls -lh "$VENDOR_DIR/include/jpeg" && echo "✅ JPEG library installed" || echo "❌ Failed to install JPEG library"
+  cd ..
+  cp build/libjpeg.a "$VENDOR_DIR/lib"
+  mkdir -p "$VENDOR_DIR/include/jpeg"
+  cp build/jconfig.h src/jpeglib.h src/jmorecfg.h src/jerror.h "$VENDOR_DIR/include/jpeg"
 
-    # back to working dir and remove left over files
-    cd ..
-    rm -rf libjpeg-turbo
-    ls -lh libjpeg-turbo && echo "❌ JPEG cleanup failed" || echo "✅ JPEG cleanup Success"
+  # For breaking docker caching
+  touch "$VENDOR_ROOT/.timestamp"
+  echo "✅ JPEG library installed"
 else
   echo "✅ JPEG library already exists. Skipping install."
 fi
 
 
-
-
+# ** AVIF (libavif + libyuv + aom)
 if [ ! -d "$VENDOR_DIR/include/avif" ]; then
   echo "🔍 AVIF library not found. Installing..."
 
-  # ** AVIF
-  git clone https://github.com/AOMediaCodec/libavif.git && \
-      cd libavif/ext && \
-        git clone https://chromium.googlesource.com/libyuv/libyuv && \
-      mkdir libyuv/build && cd libyuv/build && \
-        emcmake cmake .. -DCMAKE_BUILD_TYPE=Release && \
-        emmake make -j$(nproc) && \
-      cd ../.. && \
-        git clone -b v3.12.1 --depth 1 https://aomedia.googlesource.com/aom && \
-        mkdir aom/build.libavif && \
-      cd aom/build.libavif && \
-        emcmake cmake .. \
-          -DCMAKE_BUILD_TYPE=Release \
-          -DBUILD_SHARED_LIBS=OFF \
-          -DENABLE_TESTS=OFF \
-          -DAOM_TARGET_CPU=generic \
-          -DAOM_BUILD_CMAKE_SYSTEM_PROCESSOR=wasm32 \
-          -DCONFIG_RUNTIME_CPU_DETECT=0 && \
-        emmake make -j$(nproc) && \
-      cd ../../../ && \
-        mkdir build && cd build && \
-        emcmake cmake .. \
-          -DAVIF_CODEC_AOM=LOCAL \
-          -DBUILD_SHARED_LIBS=OFF \
-          -DAVIF_LIBYUV=LOCAL \
-          -DAVIF_BUILD_APPS=OFF \
-          -DAVIF_BUILD_EXAMPLES=OFF \
-          -DAVIF_BUILD_TESTS=OFF \
-          -DCMAKE_BUILD_TYPE=Release && \
-        emmake make -j$(nproc) && \
-      cd .. && \
-        mkdir -p "$VENDOR_DIR/lib" "$VENDOR_DIR/include/avif" "$VENDOR_DIR/include/aom" "$VENDOR_DIR/include/yuv" && \
-        cp ext/libyuv/build/libyuv.a "$VENDOR_DIR/lib" && \
-        cp -r ext/libyuv/include/* "$VENDOR_DIR/include/yuv" && \
-        cp ext/aom/build.libavif/libaom.a "$VENDOR_DIR/lib" && \
-        cp -r ext/aom/aom/ "$VENDOR_DIR/include/aom" && \
-        cp build/libavif.a "$VENDOR_DIR/lib" && \
-        cp include/avif/*.h "$VENDOR_DIR/include/avif"
+  cd "$WORK_DIR"
+  git clone -b "$LIBAVIF_VERSION" --depth 1 https://github.com/AOMediaCodec/libavif.git
 
-      # For breaking docker caching
-      touch "$VENDOR_ROOT/.timestamp"
+  # libyuv
+  cd "$WORK_DIR/libavif/ext"
+  git clone --single-branch https://chromium.googlesource.com/libyuv/libyuv
+  git -C libyuv checkout "$LIBYUV_COMMIT"
+  mkdir libyuv/build
+  cd libyuv/build
+  emcmake cmake .. -DCMAKE_BUILD_TYPE=Release
+  emmake make -j"$JOBS" yuv
 
-      ls -lh "$VENDOR_DIR/include/avif" && echo "✅ AVIF library installed" || echo "❌ Failed to install AVIF library"
-      
-      # back to working dir and remove left over files
-      cd ..
-      rm -rf libavif
-      ls -lh libavif && echo "❌ AVIF cleanup failed" || echo "✅ AVIF cleanup Success"
+  # aom (library only: its example programs don't compile with recent Emscripten)
+  cd "$WORK_DIR/libavif/ext"
+  git clone -b "$AOM_VERSION" --depth 1 https://aomedia.googlesource.com/aom
+  mkdir aom/build.libavif
+  cd aom/build.libavif
+  emcmake cmake .. \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DBUILD_SHARED_LIBS=OFF \
+    -DENABLE_DOCS=OFF \
+    -DENABLE_EXAMPLES=OFF \
+    -DENABLE_TESTS=OFF \
+    -DENABLE_TOOLS=OFF \
+    -DAOM_TARGET_CPU=generic \
+    -DAOM_BUILD_CMAKE_SYSTEM_PROCESSOR=wasm32 \
+    -DCONFIG_RUNTIME_CPU_DETECT=0
+  emmake make -j"$JOBS"
+
+  # libavif
+  mkdir "$WORK_DIR/libavif/build"
+  cd "$WORK_DIR/libavif/build"
+  emcmake cmake .. \
+    -DAVIF_CODEC_AOM=LOCAL \
+    -DBUILD_SHARED_LIBS=OFF \
+    -DAVIF_LIBYUV=LOCAL \
+    -DAVIF_BUILD_APPS=OFF \
+    -DAVIF_BUILD_EXAMPLES=OFF \
+    -DAVIF_BUILD_TESTS=OFF \
+    -DCMAKE_BUILD_TYPE=Release
+  emmake make -j"$JOBS"
+
+  cd "$WORK_DIR/libavif"
+  cp ext/libyuv/build/libyuv.a ext/aom/build.libavif/libaom.a build/libavif.a "$VENDOR_DIR/lib"
+  mkdir -p "$VENDOR_DIR/include/aom" "$VENDOR_DIR/include/yuv"
+  cp -r ext/libyuv/include/* "$VENDOR_DIR/include/yuv"
+  cp -r ext/aom/aom/ "$VENDOR_DIR/include/aom"
+  mkdir -p "$VENDOR_DIR/include/avif"
+  cp include/avif/*.h "$VENDOR_DIR/include/avif"
+
+  # For breaking docker caching
+  touch "$VENDOR_ROOT/.timestamp"
+  echo "✅ AVIF library installed"
 else
   echo "✅ AVIF library already exists. Skipping install."
 fi
 
 
+# ** EXIF
 if [ ! -d "$VENDOR_DIR/include/exif" ]; then
   echo "🔍 EXIF library not found. Installing..."
 
-  git clone https://github.com/pedestriantacticsorg/libExif && \
-    cd libExif && \
-    mkdir build && cd build && \
-    emcmake cmake .. \
-      -DCMAKE_BUILD_TYPE=Release \
-      -DVERBOSE=1 \
-      -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-      -DENABLE_SHARED=OFF && \
-    emmake make -j$(nproc) && \
-    cd .. && \
-    mkdir -p "$VENDOR_DIR/lib" "$VENDOR_DIR/include/exif" && \
-    cp build/libexifparser.a "$VENDOR_DIR/lib" && \
-    cp include/*.h "$VENDOR_DIR/include/exif"
+  cd "$WORK_DIR"
+  git clone https://github.com/pedestriantacticsorg/libExif
+  mkdir libExif/build
+  cd libExif/build
+  emcmake cmake .. \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DVERBOSE=1 \
+    -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DENABLE_SHARED=OFF
+  emmake make -j"$JOBS"
 
-    # For breaking docker caching
-    touch "$VENDOR_ROOT/.timestamp"
+  cd ..
+  cp build/libexifparser.a "$VENDOR_DIR/lib"
+  mkdir -p "$VENDOR_DIR/include/exif"
+  cp include/*.h "$VENDOR_DIR/include/exif"
 
-    ls -lh "$VENDOR_DIR/include/exif" && echo "✅ EXIF library installed" || echo "❌ Failed to install EXIF library"
-    
-    # back to working dir and remove left over files
-    cd ..
-    rm -rf libExif
-    ls -lh libExif && echo "❌ EXIF cleanup failed" || echo "✅ EXIF cleanup Success"
-
+  # For breaking docker caching
+  touch "$VENDOR_ROOT/.timestamp"
+  echo "✅ EXIF library installed"
 else
   echo "✅ EXIF library already exists. Skipping install."
 fi

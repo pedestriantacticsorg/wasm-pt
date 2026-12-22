@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      EMSDK_VERSION: "7.0.5"
     defaults:
       run:
         working-directory: .
@@ -29,14 +31,17 @@ jobs:
             emsdk
             emsdk/upstream/emscripten/cache
             emsdk/node
-          key: emsdk-latest-${{ runner.os }}
+          key: emsdk-${{ env.EMSDK_VERSION }}-${{ runner.os }}
 
       - name: Install Emscripten SDK (emsdk)
         run: |
-          git clone https://github.com/emscripten-core/emsdk.git "$GITHUB_WORKSPACE/emsdk"
+          # Already present when restored from the cache
+          if [ ! -d "$GITHUB_WORKSPACE/emsdk/.git" ]; then
+            git clone https://github.com/emscripten-core/emsdk.git "$GITHUB_WORKSPACE/emsdk"
+          fi
           cd "$GITHUB_WORKSPACE/emsdk"
-          ./emsdk install latest
-          ./emsdk activate latest
+          ./emsdk install "$EMSDK_VERSION"
+          ./emsdk activate "$EMSDK_VERSION"
           echo "$PWD" >> $GITHUB_PATH
           echo "$PWD/upstream/emscripten" >> $GITHUB_PATH
         shell: bash
